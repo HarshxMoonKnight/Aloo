@@ -1,0 +1,2274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LOVE_LETTER · for you</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,300;1,400;1,500&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070606;
+      --ink: #f3ece7;
+      --muted: rgba(243, 236, 231, 0.56);
+      --dim: rgba(243, 236, 231, 0.34);
+      --rose: #f3a6bd;
+      --rose-bright: #ffd3e1;
+      --gold: #f5d6a7;
+      --lilac: #d9b8ff;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--mono);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: none;
+      touch-action: none;
+      background: var(--bg);
+      will-change: contents;
+    }
+
+    #stage.ui-hover,
+    #stage.modal-open {
+      cursor: default;
+    }
+
+    /* Static GPU-friendly vignette (no mix-blend-mode over canvas!) */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      background: radial-gradient(ellipse 88% 82% at 50% 50%, transparent 52%, rgba(5, 4, 4, 0.6) 100%);
+    }
+
+    /* Poetic intro caption */
+    #caption {
+      position: fixed;
+      left: 50%;
+      top: 12vh;
+      transform: translate3d(-50%, 6px, 0);
+      z-index: 12;
+      pointer-events: none;
+      text-align: center;
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(1.45rem, 3.4vw, 2.7rem);
+      letter-spacing: 0.015em;
+      color: rgba(255, 246, 240, 0.96);
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85), 0 0 32px rgba(243, 166, 189, 0.35);
+      opacity: 0;
+      transition: opacity 0.85s ease, transform 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+      padding: 0 20px;
+      width: min(92vw, 780px);
+    }
+
+    #caption.show {
+      opacity: 1;
+      transform: translate3d(-50%, 0, 0);
+    }
+
+    /* Top-left HUD */
+    .hud-tl {
+      position: fixed;
+      top: 18px;
+      left: 22px;
+      z-index: 20;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 11px;
+      line-height: 1.35;
+      letter-spacing: 0.04em;
+      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+    }
+
+    .hud-tl .title {
+      color: rgba(255, 248, 244, 0.92);
+      font-weight: 500;
+      font-size: 12px;
+      letter-spacing: 0.09em;
+    }
+
+    .hud-tl .sub { color: var(--muted); }
+    .hud-tl .stats { color: var(--dim); font-variant-numeric: tabular-nums; }
+
+    /* Top-right HUD */
+    .hud-tr {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      font-size: 11px;
+      line-height: 1.35;
+      letter-spacing: 0.04em;
+      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-tr .timer { color: rgba(255, 248, 244, 0.85); pointer-events: none; }
+
+    .hud-tr .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      pointer-events: none;
+    }
+
+    .hud-tr .status .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--rose);
+      box-shadow: 0 0 10px rgba(243, 166, 189, 0.95);
+      animation: pulseDot 1.9s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 0.95; }
+      50% { transform: scale(0.75); opacity: 0.45; }
+    }
+
+    .hud-tr .zoom-readout { color: var(--dim); pointer-events: none; }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+      pointer-events: auto;
+    }
+
+    /* Solid dark-glass buttons (no heavy per-frame backdrop-filter over canvas!) */
+    .pill-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(14, 10, 12, 0.78);
+      color: rgba(255, 248, 244, 0.84);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+    }
+
+    .pill-btn:hover {
+      border-color: rgba(243, 166, 189, 0.6);
+      color: #fff;
+      background: rgba(32, 18, 24, 0.9);
+      transform: translateY(-1px);
+    }
+
+    .pill-btn.active {
+      border-color: rgba(243, 166, 189, 0.78);
+      color: var(--rose-bright);
+      background: rgba(48, 22, 32, 0.86);
+    }
+
+    .pill-btn svg { width: 12px; height: 12px; display: block; }
+
+    .notify-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--rose);
+      box-shadow: 0 0 8px var(--rose);
+      animation: pulseDot 1.6s ease-in-out infinite;
+    }
+    .notify-dot.hidden { display: none; }
+
+    /* Bottom timeline + chapters */
+    .hud-bottom {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 25;
+      padding: 18px 22px 16px;
+      background: linear-gradient(to top, rgba(7, 6, 6, 0.92) 0%, rgba(7, 6, 6, 0.45) 65%, transparent 100%);
+      pointer-events: none;
+    }
+
+    .timeline-track {
+      position: relative;
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    /* GPU-composited scaleX instead of layout-triggering width */
+    .timeline-fill {
+      height: 100%;
+      width: 100%;
+      transform-origin: left center;
+      transform: scaleX(0);
+      background: linear-gradient(90deg, rgba(243, 166, 189, 0.45), var(--rose), #fff3f7);
+      will-change: transform;
+    }
+
+    .chapters {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      pointer-events: auto;
+    }
+    .chapters::-webkit-scrollbar { display: none; }
+
+    .chap-btn {
+      appearance: none;
+      background: none;
+      border: none;
+      color: rgba(243, 236, 231, 0.42);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 4px 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      position: relative;
+      transition: color 0.2s ease;
+    }
+    .chap-btn:hover { color: rgba(255, 244, 248, 0.88); }
+    .chap-btn.active { color: #fff; text-shadow: 0 0 10px rgba(243, 166, 189, 0.75); }
+    .chap-btn.active::after {
+      content: "";
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 0;
+      height: 1px;
+      background: var(--rose);
+    }
+    .chap-btn.note-btn { color: var(--rose); }
+    .chap-btn.note-btn:hover { color: var(--rose-bright); }
+
+    #hint {
+      position: fixed;
+      left: 50%;
+      bottom: 58px;
+      transform: translateX(-50%);
+      z-index: 18;
+      pointer-events: none;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(243, 236, 231, 0.46);
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      text-align: center;
+      white-space: nowrap;
+    }
+    #hint.show { opacity: 1; }
+
+    /* Pure GPU transform cursor ring */
+    #cursor-ring {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      margin-top: -22px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 214, 228, 0.56);
+      box-shadow: 0 0 16px rgba(243, 166, 189, 0.28);
+      transform: translate3d(-100px, -100px, 0);
+      pointer-events: none;
+      z-index: 30;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      will-change: transform, opacity;
+    }
+    #cursor-ring.visible { opacity: 1; }
+    #cursor-ring::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #fff;
+      transform: translate(-50%, -50%);
+    }
+
+    /* Fast GPU-moved tooltip (no backdrop-filter blur readback every frame!) */
+    #tooltip {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 32;
+      pointer-events: none;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: rgba(14, 10, 12, 0.92);
+      border: 1px solid rgba(243, 166, 189, 0.34);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.05em;
+      color: #fff6f2;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translate3d(-999px, -999px, 0);
+      transition: opacity 0.14s ease;
+      will-change: transform, opacity;
+    }
+    #tooltip.visible { opacity: 1; }
+    #tooltip .lang { color: var(--rose); font-weight: 500; text-transform: uppercase; letter-spacing: 0.09em; }
+    #tooltip .sep { color: rgba(255, 255, 255, 0.35); margin: 0 6px; }
+
+    /* Secret letter & playful surprise modal (blur only when open!) */
+    #modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(5, 4, 5, 0.72);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+    #modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .letter-card {
+      position: relative;
+      width: min(92vw, 490px);
+      padding: 36px 34px 30px;
+      border-radius: 22px;
+      background: linear-gradient(160deg, rgba(24, 16, 19, 0.96), rgba(10, 8, 9, 0.97));
+      border: 1px solid rgba(243, 166, 189, 0.3);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75), 0 0 50px rgba(243, 166, 189, 0.12);
+      transform: translateY(14px) scale(0.96);
+      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+      text-align: center;
+    }
+    #modal-backdrop.open .letter-card { transform: translateY(0) scale(1); }
+
+    .card-close {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .card-close:hover {
+      color: #fff;
+      border-color: rgba(243, 166, 189, 0.5);
+      background: rgba(243, 166, 189, 0.12);
+    }
+
+    .card-kicker { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--rose); margin-bottom: 12px; }
+    .card-title { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: clamp(1.9rem, 4vw, 2.45rem); line-height: 1.15; color: #fff6f2; margin-bottom: 16px; }
+    .card-body { font-family: var(--serif); font-size: 1.18rem; line-height: 1.65; color: rgba(243, 236, 231, 0.84); margin-bottom: 22px; }
+    .card-divider { height: 1px; width: 72px; margin: 0 auto 20px; background: linear-gradient(90deg, transparent, rgba(243, 166, 189, 0.6), transparent); }
+    .card-question { font-family: var(--serif); font-style: italic; font-size: 1.45rem; color: var(--rose-bright); margin-bottom: 20px; min-height: 1.8em; }
+    .card-buttons { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 50px; flex-wrap: wrap; }
+
+    .btn-yes {
+      appearance: none;
+      border: 1px solid rgba(255, 211, 225, 0.65);
+      background: linear-gradient(135deg, rgba(243, 166, 189, 0.3), rgba(217, 184, 255, 0.24));
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 12px 24px;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(243, 166, 189, 0.26);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+    }
+    .btn-yes:hover { transform: translateY(-2px) scale(1.04); background: linear-gradient(135deg, rgba(243, 166, 189, 0.44), rgba(217, 184, 255, 0.36)); }
+
+    .btn-no {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(243, 236, 231, 0.68);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 12px 18px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+    }
+    .btn-no:hover { border-color: rgba(255, 255, 255, 0.32); }
+
+    .yes-celebration { display: none; padding-top: 4px; }
+    .yes-celebration.show { display: block; animation: fadeUp 0.55s ease both; }
+    .yes-celebration .big { font-family: var(--serif); font-style: italic; font-size: 1.55rem; color: var(--gold); margin-bottom: 10px; }
+    .yes-celebration p { font-family: var(--serif); font-size: 1.08rem; color: rgba(243, 236, 231, 0.8); line-height: 1.55; margin-bottom: 16px; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card-footer {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+    }
+    .text-link {
+      background: none;
+      border: none;
+      color: var(--dim);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: color 0.2s ease;
+    }
+    .text-link:hover { color: var(--rose-bright); }
+
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(ellipse 68% 58% at 50% 48%, rgba(243, 166, 189, 0.13) 0%, rgba(16, 10, 14, 0.94) 55%, var(--bg) 100%);
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), transform 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+      padding: 24px;
+      text-align: center;
+    }
+    #loader.ready { cursor: pointer; }
+    #loader.gone { opacity: 0; transform: scale(1.03); pointer-events: none; }
+    .loader-text { font-family: var(--serif); font-style: italic; font-size: 1.35rem; color: rgba(255, 240, 244, 0.72); letter-spacing: 0.04em; animation: pulseDot 1.8s ease-in-out infinite; }
+    #loader.ready .loader-text { display: none; }
+
+    .open-prompt {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      animation: fadeUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    #loader.ready .open-prompt { display: flex; }
+
+    .open-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: var(--rose);
+    }
+
+    .open-title {
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      line-height: 1.15;
+      color: #fff6f2;
+      text-shadow: 0 2px 24px rgba(243, 166, 189, 0.28);
+    }
+
+    .open-btn {
+      margin-top: 6px;
+      appearance: none;
+      border: 1px solid rgba(255, 211, 225, 0.62);
+      background: linear-gradient(135deg, rgba(243, 166, 189, 0.24), rgba(217, 184, 255, 0.18));
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      padding: 13px 28px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 0 32px rgba(243, 166, 189, 0.24), inset 0 0 18px rgba(255, 255, 255, 0.06);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+      animation: openPulse 2.4s ease-in-out infinite;
+    }
+    .open-btn:hover {
+      transform: translateY(-2px) scale(1.04);
+      border-color: rgba(255, 224, 236, 0.9);
+      box-shadow: 0 0 42px rgba(243, 166, 189, 0.42), inset 0 0 22px rgba(255, 255, 255, 0.1);
+    }
+    .open-btn svg { width: 13px; height: 13px; display: block; fill: rgba(255, 211, 225, 0.9); }
+
+    @keyframes openPulse {
+      0%, 100% { box-shadow: 0 0 26px rgba(243, 166, 189, 0.22), inset 0 0 16px rgba(255, 255, 255, 0.05); }
+      50% { box-shadow: 0 0 44px rgba(243, 166, 189, 0.42), inset 0 0 22px rgba(255, 255, 255, 0.1); }
+    }
+
+    .open-hint {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    @media (max-width: 720px) {
+      .hud-tl { top: 12px; left: 14px; font-size: 10px; }
+      .hud-tl .title { font-size: 11px; }
+      .hud-tr { top: 12px; right: 14px; font-size: 10px; }
+      .pill-btn span.label { display: none; }
+      .pill-btn { padding: 7px 8px; }
+      .hud-bottom { padding: 14px 12px 12px; }
+      .chap-btn { font-size: 9px; letter-spacing: 0.1em; padding: 4px 6px; }
+      .letter-card { padding: 28px 22px 22px; }
+      #cursor-ring { display: none; }
+      #stage { cursor: default; }
+      #hint { bottom: 52px; font-size: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div class="vignette"></div>
+
+  <div id="caption">every word, a different language…</div>
+
+  <div class="hud-tl">
+    <div class="title" id="hud-title">LOVE_LETTER.for_you</div>
+    <div class="sub" id="hud-sub">made just for you</div>
+    <div class="stats" id="hud-stats">words 0 · langs 52</div>
+  </div>
+
+  <div class="hud-tr">
+    <div class="timer" id="hud-timer">00:00</div>
+    <div class="status"><span class="dot"></span><span id="hud-phase">loading</span></div>
+    <div class="zoom-readout" id="hud-zoom">zoom 1.0×</div>
+    <div class="hud-actions">
+      <button class="pill-btn" id="btn-music" title="Toggle soft ambient music" aria-label="Toggle music">
+        <svg id="icon-music-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18V5l12-2v13"></path>
+          <circle cx="6" cy="18" r="3"></circle>
+          <circle cx="18" cy="16" r="3"></circle>
+          <line x1="3" y1="3" x2="21" y2="21" stroke-opacity="0.7"></line>
+        </svg>
+        <svg id="icon-music-on" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18V5l12-2v13"></path>
+          <circle cx="6" cy="18" r="3"></circle>
+          <circle cx="18" cy="16" r="3"></circle>
+        </svg>
+        <span class="label" id="music-label">Sound</span>
+      </button>
+      <button class="pill-btn" id="btn-tour" title="Auto-guided tour" aria-label="Auto tour">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="6 4 20 12 6 20 6 4"></polygon>
+        </svg>
+        <span class="label" id="tour-label">Tour</span>
+      </button>
+      <button class="pill-btn" id="btn-replay" title="Replay intro" aria-label="Replay intro">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="1 4 1 10 7 10"></polyline>
+          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+        </svg>
+        <span class="label">Replay</span>
+      </button>
+      <button class="pill-btn" id="btn-note" title="A little note for you" aria-label="Open note">
+        <span class="notify-dot" id="note-dot"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+        </svg>
+        <span class="label">Note</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="hint">move cursor to wake the colors · scroll or double-click to zoom</div>
+
+  <div class="hud-bottom">
+    <div class="timeline-track"><div class="timeline-fill" id="timeline-fill"></div></div>
+    <div class="chapters" id="chapters"></div>
+  </div>
+
+  <div id="cursor-ring"></div>
+  <div id="tooltip"><span class="lang" id="tt-lang">ENGLISH</span><span class="sep">·</span><span id="tt-phrase">I love you</span></div>
+
+  <div id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="card-title">
+    <div class="letter-card">
+      <button class="card-close" id="card-close" aria-label="Close">&times;</button>
+      <div class="card-kicker" id="card-kicker">hidden note · 01 / 01</div>
+      <h2 class="card-title" id="card-title">Still you, in every language.</h2>
+      <p class="card-body" id="card-body"></p>
+      <div class="card-divider"></div>
+      <div id="question-block">
+        <div class="card-question" id="card-question"></div>
+        <div class="card-buttons">
+          <button class="btn-yes" id="btn-yes">Yes, always</button>
+          <button class="btn-no" id="btn-no">Let me think</button>
+        </div>
+      </div>
+      <div class="yes-celebration" id="yes-celebration">
+        <div class="big" id="yes-title">I knew it.</div>
+        <p id="yes-body"></p>
+        <button class="btn-yes" id="btn-back-portrait">Back to your portrait</button>
+      </div>
+      <div class="card-footer">
+        <button class="text-link" id="footer-replay">Replay intro</button>
+        <button class="text-link" id="footer-tour">Play guided tour</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loader">
+    <div class="loader-text">gathering 52 languages…</div>
+    <div class="open-prompt" id="open-prompt">
+      <div class="open-kicker">for alooo</div>
+      <div class="open-title">I wrote something for you.</div>
+      <button class="open-btn" id="btn-open" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"></path>
+        </svg>
+        <span>Tap to open</span>
+      </button>
+      <div class="open-hint">sound on · best with volume up</div>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================
+     *  PERSONALIZE EVERYTHING HERE
+     * ============================================================ */
+    const CONFIG = {
+      title: "LOVE_LETTER.for_you",
+      subtitle: "made just for you",
+      imageSrc: "pp.png",
+      musicSrc: "song.mp3",
+      musicStartTime: 13,
+      introCaptions: [
+        "every word, a different language…",
+        "…till the letter became you."
+      ],
+      letterKicker: "secret note · written in light",
+      letterTitle: "Every single word led to you.",
+      letterBody:
+        "I put “I love you” down over several thousand times across fifty-two languages — and somehow, when you step back, it only ever spells out your face. Thank you for being my calm, my chaos, and my favorite view behind those glasses.",
+      question: "So tell me… will you stay mine for a very long time?",
+      yesLabel: "Yes, always",
+      noInitialLabel: "Let me think",
+      noDodgeLabels: [
+        "Are you sure?",
+        "Wrong button",
+        "Try the shiny one",
+        "Nice try",
+        "I already know",
+        "Okay… only yes works"
+      ],
+      yesTitle: "Best answer in 52 languages.",
+      yesBody: "Close your eyes for a second — then watch your portrait light up.",
+      hoverZoom: 1.28,
+      chapters: [
+        { id: "word", label: "Word", x: 0.50, y: 0.50, zoom: 15.5, spot: 1.0 },
+        { id: "portrait", label: "Portrait", x: 0.50, y: 0.50, zoom: 1.0, spot: 0.0 },
+        { id: "left-eye", label: "Left Eye", x: 0.34, y: 0.25, zoom: 3.1, spot: 1.0 },
+        { id: "right-eye", label: "Right Eye", x: 0.78, y: 0.21, zoom: 3.1, spot: 1.0 }
+      ],
+      specialWords: [
+        { chapter: "word", lang: "Alooo", t: "Loveee youuu Alooo", script: "latin", fontSize: 10.4 },
+        { chapter: "left-eye", lang: "3000", t: "I love you 3000", script: "latin", fontSize: 11.4 },
+        { chapter: "right-eye", lang: "Darjiling", t: "Love you Darjiling", script: "latin", fontSize: 11.4 }
+      ]
+    };
+
+    const PHRASES = [
+      { lang: "English", t: "I love you", script: "latin" },
+      { lang: "French", t: "Je t'aime", script: "latin" },
+      { lang: "Spanish", t: "Te quiero", script: "latin" },
+      { lang: "Italian", t: "Ti amo", script: "latin" },
+      { lang: "German", t: "Ich liebe dich", script: "latin" },
+      { lang: "Portuguese", t: "Eu te amo", script: "latin" },
+      { lang: "Hindi", t: "मैं तुमसे प्यार करती हूँ", script: "hi" },
+      { lang: "Bengali", t: "আমি তোমাকে ভালোবাসি", script: "bn" },
+      { lang: "Telugu", t: "నేను నిన్ను ప్రేమిస్తున్నాను", script: "te" },
+      { lang: "Marathi", t: "मी तुझ्यावर प्रेम करते", script: "hi" },
+      { lang: "Tamil", t: "நான் உன்னை காதலிக்கிறேன்", script: "ta" },
+      { lang: "Gujarati", t: "હું તને પ્રેમ કરું છું", script: "gu" },
+      { lang: "Kannada", t: "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ", script: "kn" },
+      { lang: "Malayalam", t: "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു", script: "ml" },
+      { lang: "Punjabi", t: "ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦੀ ਹਾਂ", script: "pa" },
+      { lang: "Odia", t: "ମୁଁ ତୁମକୁ ଭଲ ପାଏ", script: "or" },
+      { lang: "Japanese", t: "愛してる", script: "ja" },
+      { lang: "Korean", t: "사랑해", script: "ko" },
+      { lang: "Mandarin", t: "我爱你", script: "zh" },
+      { lang: "Arabic", t: "أحبك", script: "ar" },
+      { lang: "Persian", t: "دوست دارم", script: "fa" },
+      { lang: "Hebrew", t: "אני אוהב אותך", script: "he" },
+      { lang: "Russian", t: "Я тебя люблю", script: "cyr" },
+      { lang: "Ukrainian", t: "Я тебе кохаю", script: "cyr" },
+      { lang: "Turkish", t: "Seni seviyorum", script: "latin" },
+      { lang: "Greek", t: "Σ' αγαπώ", script: "el" },
+      { lang: "Dutch", t: "Ik hou van jou", script: "latin" },
+      { lang: "Swedish", t: "Jag älskar dig", script: "latin" },
+      { lang: "Norwegian", t: "Jeg elsker deg", script: "latin" },
+      { lang: "Danish", t: "Jeg elsker dig", script: "latin" },
+      { lang: "Finnish", t: "Rakastan sinua", script: "latin" },
+      { lang: "Polish", t: "Kocham cię", script: "latin" },
+      { lang: "Czech", t: "Miluji tě", script: "latin" },
+      { lang: "Slovak", t: "Milujem ťa", script: "latin" },
+      { lang: "Hungarian", t: "Szeretlek", script: "latin" },
+      { lang: "Romanian", t: "Te iubesc", script: "latin" },
+      { lang: "Croatian", t: "Volim te", script: "latin" },
+      { lang: "Slovenian", t: "Ljubim te", script: "latin" },
+      { lang: "Bulgarian", t: "Обичам те", script: "cyr" },
+      { lang: "Vietnamese", t: "Anh yêu em", script: "latin" },
+      { lang: "Thai", t: "ฉันรักคุณ", script: "th" },
+      { lang: "Indonesian", t: "Aku cinta kamu", script: "latin" },
+      { lang: "Malay", t: "Saya cintakan awak", script: "latin" },
+      { lang: "Filipino", t: "Mahal kita", script: "latin" },
+      { lang: "Swahili", t: "Nakupenda", script: "latin" },
+      { lang: "Irish", t: "Is breá liom thú", script: "latin" },
+      { lang: "Welsh", t: "Rwy'n dy garu di", script: "latin" },
+      { lang: "Hawaiian", t: "Aloha au iā 'oe", script: "latin" },
+      { lang: "Catalan", t: "T'estimo", script: "latin" },
+      { lang: "Estonian", t: "Ma armastan sind", script: "latin" },
+      { lang: "Latvian", t: "Es tevi mīlu", script: "latin" },
+      { lang: "Lithuanian", t: "Aš tave myliu", script: "latin" }
+    ];
+
+    const FAMILY = {
+      latin: '"Cormorant Garamond", Georgia, "Segoe UI", serif',
+      cyr: 'Georgia, "Segoe UI", serif',
+      el: 'Georgia, "Segoe UI", serif',
+      ja: '"Yu Gothic UI", "Yu Gothic", sans-serif',
+      ko: '"Malgun Gothic", sans-serif',
+      zh: '"Microsoft YaHei UI", sans-serif',
+      th: '"Leelawadee UI", sans-serif',
+      ar: '"Segoe UI", Tahoma, sans-serif',
+      fa: '"Segoe UI", Tahoma, sans-serif',
+      he: '"Segoe UI", Arial, sans-serif',
+      hi: '"Nirmala UI", sans-serif',
+      bn: '"Nirmala UI", sans-serif',
+      te: '"Nirmala UI", sans-serif',
+      ta: '"Nirmala UI", sans-serif',
+      gu: '"Nirmala UI", sans-serif',
+      kn: '"Nirmala UI", sans-serif',
+      ml: '"Nirmala UI", sans-serif',
+      pa: '"Nirmala UI", sans-serif',
+      or: '"Nirmala UI", sans-serif'
+    };
+
+    const BLOOM_PALETTE = [
+      [255, 168, 200],
+      [243, 130, 178],
+      [226, 175, 255],
+      [255, 214, 158],
+      [255, 190, 170],
+      [248, 224, 240]
+    ];
+
+    /* DOM refs */
+    const stage = document.getElementById("stage");
+    const sctx = stage.getContext("2d", { alpha: false });
+    const captionEl = document.getElementById("caption");
+    const hudTitle = document.getElementById("hud-title");
+    const hudSub = document.getElementById("hud-sub");
+    const hudStats = document.getElementById("hud-stats");
+    const hudTimer = document.getElementById("hud-timer");
+    const hudPhase = document.getElementById("hud-phase");
+    const hudZoom = document.getElementById("hud-zoom");
+    const timelineFill = document.getElementById("timeline-fill");
+    const chaptersEl = document.getElementById("chapters");
+    const hintEl = document.getElementById("hint");
+    const cursorRing = document.getElementById("cursor-ring");
+    const tooltip = document.getElementById("tooltip");
+    const ttLang = document.getElementById("tt-lang");
+    const ttPhrase = document.getElementById("tt-phrase");
+    const loader = document.getElementById("loader");
+
+    const btnMusic = document.getElementById("btn-music");
+    const iconMusicOn = document.getElementById("icon-music-on");
+    const iconMusicOff = document.getElementById("icon-music-off");
+    const musicLabel = document.getElementById("music-label");
+    const btnTour = document.getElementById("btn-tour");
+    const tourLabel = document.getElementById("tour-label");
+    const btnReplay = document.getElementById("btn-replay");
+    const btnNote = document.getElementById("btn-note");
+    const noteDot = document.getElementById("note-dot");
+
+    const modalBackdrop = document.getElementById("modal-backdrop");
+    const cardClose = document.getElementById("card-close");
+    const questionBlock = document.getElementById("question-block");
+    const yesCelebration = document.getElementById("yes-celebration");
+    const btnYes = document.getElementById("btn-yes");
+    const btnNo = document.getElementById("btn-no");
+    const btnBackPortrait = document.getElementById("btn-back-portrait");
+    const footerReplay = document.getElementById("footer-replay");
+    const footerTour = document.getElementById("footer-tour");
+
+    hudTitle.textContent = CONFIG.title;
+    hudSub.textContent = CONFIG.subtitle;
+    document.getElementById("card-kicker").textContent = CONFIG.letterKicker;
+    document.getElementById("card-title").textContent = CONFIG.letterTitle;
+    document.getElementById("card-body").textContent = CONFIG.letterBody;
+    document.getElementById("card-question").textContent = CONFIG.question;
+    btnYes.textContent = CONFIG.yesLabel;
+    btnNo.textContent = CONFIG.noInitialLabel;
+    document.getElementById("yes-title").textContent = CONFIG.yesTitle;
+    document.getElementById("yes-body").textContent = CONFIG.yesBody;
+
+    /* World & buffers */
+    let WORLD_W = 1920;
+    let WORLD_H = 1068;
+    let BACKING_SCALE = 1.45;
+
+    let srcImg = null;
+    let lumMap = null;
+    let colMap = null;
+    let sampleW = 420;
+    let sampleH = 234;
+
+    let bwCanvas = null;
+    let colorCanvas = null;
+    let spotCanvas = null;
+    let spotCtx = null;
+    let spotMaskCanvas = null;
+    let haloCanvas = null;
+    let heroGlowCanvas = null;
+    const SPOT_TEX_SIZE = 960;
+
+    let words = [];
+    let rowBuckets = [];
+    let bucketSize = 8.4;
+    let heroWord = null;
+    let heroWords = [];
+    let particles = [];
+    let bursts = [];
+
+    let vw = window.innerWidth;
+    let vh = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let cachedFitScale = 1;
+
+    const cam = { x: 0, y: 0, zoom: 26, tx: 0, ty: 0, tzoom: 26 };
+    const pointer = { sx: vw * 0.5, sy: vh * 0.5, wx: 0, wy: 0, active: false, inUi: false, down: false, lastMove: 0 };
+    const spot = { wx: 0, wy: 0, tx: 0, ty: 0, strength: 0, targetStrength: 0 };
+
+    let mode = "loading";
+    let startTime = 0;
+    let appTime = 0;
+    let introStart = 0;
+    const INTRO_DURATION = 6.6;
+    let displayedWords = 0;
+    let activeChapter = "portrait";
+    let modalOpen = false;
+    let dodgeCount = 0;
+    let celebrateUntil = 0;
+    let hoveredWord = null;
+    let userManualZoom = false;
+
+    // Cached HUD strings to eliminate redundant DOM writes
+    let lastClockStr = "";
+    let lastStatsStr = "";
+    let lastZoomStr = "";
+    let lastPhaseStr = "";
+    let lastTimelinePct = -1;
+    let tooltipW = 160;
+    let tooltipH = 28;
+    let lastTooltipVisible = false;
+    let lastCursorVisible = false;
+    let captionStage = 0;
+
+    let tourStep = 0;
+    let tourTimer = 0;
+    const TOUR_SEQUENCE = [
+      { ch: "word", dur: 3.8 },
+      { ch: "portrait", dur: 3.6 },
+      { ch: "left-eye", dur: 4.8 },
+      { ch: "right-eye", dur: 4.8 },
+      { ch: "portrait", dur: 3.4 }
+    ];
+
+    const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+    const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const easeOutExpo = (t) => (t === 1 ? 1 : 1 - Math.pow(2, -10 * t));
+
+    function makeFont(script, weight, size) {
+      return `${weight} ${size.toFixed(1)}px ${FAMILY[script] || FAMILY.latin}`;
+    }
+
+    function updateFitScale() {
+      cachedFitScale = Math.min((vw / WORLD_W) * 0.985, (vh / WORLD_H) * 0.96);
+    }
+
+    function screenToWorld(sx, sy) {
+      const s = cachedFitScale * cam.zoom;
+      return {
+        x: cam.x + (sx - vw * 0.5) / s,
+        y: cam.y + (sy - vh * 0.5) / s
+      };
+    }
+
+    function formatClock(sec) {
+      const s = Math.max(0, sec | 0);
+      const m = (s / 60) | 0;
+      const r = s % 60;
+      return `${m < 10 ? "0" : ""}${m}:${r < 10 ? "0" : ""}${r}`;
+    }
+
+    function setPhase(str) {
+      if (str !== lastPhaseStr) {
+        lastPhaseStr = str;
+        hudPhase.textContent = str;
+      }
+    }
+
+    function setTimeline(pct) {
+      const rounded = Math.round(pct * 2) / 2;
+      if (rounded !== lastTimelinePct) {
+        lastTimelinePct = rounded;
+        timelineFill.style.transform = `scaleX(${clamp(rounded / 100, 0, 1)})`;
+      }
+    }
+
+    /* Chapters */
+    function buildChapters() {
+      chaptersEl.innerHTML = "";
+      for (const ch of CONFIG.chapters) {
+        const btn = document.createElement("button");
+        btn.className = "chap-btn";
+        btn.textContent = ch.label;
+        btn.dataset.id = ch.id;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          goToChapter(ch.id, true);
+        });
+        chaptersEl.appendChild(btn);
+      }
+      const noteBtn = document.createElement("button");
+      noteBtn.className = "chap-btn note-btn";
+      noteBtn.textContent = "♥ Note";
+      noteBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openNote();
+      });
+      chaptersEl.appendChild(noteBtn);
+    }
+
+    function setActiveChapterUI(id) {
+      activeChapter = id;
+      for (const btn of chaptersEl.querySelectorAll(".chap-btn[data-id]")) {
+        btn.classList.toggle("active", btn.dataset.id === id);
+      }
+    }
+
+    function goToChapter(id, stopTour = true) {
+      const ch = CONFIG.chapters.find((c) => c.id === id);
+      if (!ch) return;
+      if (stopTour && mode === "tour") {
+        mode = ch.id === "portrait" ? "free" : "chapter";
+        btnTour.classList.remove("active");
+        tourLabel.textContent = "Tour";
+      } else if (mode !== "tour") {
+        mode = ch.id === "portrait" ? "free" : "chapter";
+      }
+      captionEl.classList.remove("show");
+      userManualZoom = ch.id !== "portrait";
+      cam.tx = ch.x * WORLD_W;
+      cam.ty = ch.y * WORLD_H;
+      cam.tzoom = ch.zoom;
+      spot.tx = ch.x * WORLD_W;
+      spot.ty = ch.y * WORLD_H;
+      spot.targetStrength = ch.spot;
+      setActiveChapterUI(ch.id);
+      setPhase(ch.id === "portrait" ? "cursor · colour · shine" : ch.id === "word" ? "focus · first word" : `focus · ${ch.label.toLowerCase()}`);
+    }
+
+    /* Image analysis */
+    function analyzeImage(img) {
+      const aspect = img.naturalWidth / img.naturalHeight;
+      WORLD_W = 1920;
+      WORLD_H = Math.round(WORLD_W / aspect);
+      updateFitScale();
+      cam.x = cam.tx = WORLD_W * 0.5;
+      cam.y = cam.ty = WORLD_H * 0.5;
+
+      sampleW = 420;
+      sampleH = Math.round(sampleW / aspect);
+
+      const oc = document.createElement("canvas");
+      oc.width = sampleW;
+      oc.height = sampleH;
+      const octx = oc.getContext("2d", { willReadFrequently: true });
+      octx.drawImage(img, 0, 0, sampleW, sampleH);
+      const data = octx.getImageData(0, 0, sampleW, sampleH).data;
+
+      const total = sampleW * sampleH;
+      const rawLum = new Float32Array(total);
+      colMap = new Uint8ClampedArray(total * 3);
+
+      for (let i = 0; i < total; i++) {
+        const o = i * 4;
+        rawLum[i] = (0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]) / 255;
+        colMap[i * 3] = data[o];
+        colMap[i * 3 + 1] = data[o + 1];
+        colMap[i * 3 + 2] = data[o + 2];
+      }
+
+      const sorted = Float32Array.from(rawLum).sort();
+      const blackPt = sorted[(total * 0.04) | 0];
+      const whitePt = sorted[(total * 0.96) | 0];
+      const span = Math.max(0.18, whitePt - blackPt);
+
+      lumMap = new Float32Array(total);
+      for (let i = 0; i < total; i++) {
+        let v = clamp((rawLum[i] - blackPt) / span, 0, 1);
+        v = Math.pow(v, 0.92);
+        lumMap[i] = clamp(v * v * (3 - 2 * v), 0, 1);
+      }
+    }
+
+    function sampleLum(wx, wy) {
+      const ix = clamp(Math.round((wx / WORLD_W) * (sampleW - 1)), 0, sampleW - 1);
+      const iy = clamp(Math.round((wy / WORLD_H) * (sampleH - 1)), 0, sampleH - 1);
+      return lumMap[iy * sampleW + ix];
+    }
+
+    function sampleColor(wx, wy) {
+      const ix = clamp(Math.round((wx / WORLD_W) * (sampleW - 1)), 0, sampleW - 1);
+      const iy = clamp(Math.round((wy / WORLD_H) * (sampleH - 1)), 0, sampleH - 1);
+      const i = (iy * sampleW + ix) * 3;
+      return [colMap[i], colMap[i + 1], colMap[i + 2]];
+    }
+
+    /* Pre-bake soft radial glow sprites (zero runtime gradient allocation!) */
+    function buildGlowSprites() {
+      haloCanvas = document.createElement("canvas");
+      haloCanvas.width = 256;
+      haloCanvas.height = 256;
+      const hctx = haloCanvas.getContext("2d");
+      const g = hctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      g.addColorStop(0, "rgba(255, 200, 224, 0.28)");
+      g.addColorStop(0.38, "rgba(243, 146, 188, 0.14)");
+      g.addColorStop(0.72, "rgba(198, 152, 240, 0.05)");
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      hctx.fillStyle = g;
+      hctx.fillRect(0, 0, 256, 256);
+
+      heroGlowCanvas = document.createElement("canvas");
+      heroGlowCanvas.width = 128;
+      heroGlowCanvas.height = 128;
+      const hgctx = heroGlowCanvas.getContext("2d");
+      const hg = hgctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      hg.addColorStop(0, "rgba(255, 220, 178, 0.28)");
+      hg.addColorStop(0.55, "rgba(255, 168, 206, 0.10)");
+      hg.addColorStop(1, "rgba(0, 0, 0, 0)");
+      hgctx.fillStyle = hg;
+      hgctx.fillRect(0, 0, 128, 128);
+
+      spotCanvas = document.createElement("canvas");
+      spotCanvas.width = SPOT_TEX_SIZE;
+      spotCanvas.height = SPOT_TEX_SIZE;
+      spotCtx = spotCanvas.getContext("2d");
+
+      spotMaskCanvas = document.createElement("canvas");
+      spotMaskCanvas.width = SPOT_TEX_SIZE;
+      spotMaskCanvas.height = SPOT_TEX_SIZE;
+      const mctx = spotMaskCanvas.getContext("2d");
+      const mask = mctx.createRadialGradient(
+        SPOT_TEX_SIZE * 0.5, SPOT_TEX_SIZE * 0.5, SPOT_TEX_SIZE * 0.06,
+        SPOT_TEX_SIZE * 0.5, SPOT_TEX_SIZE * 0.5, SPOT_TEX_SIZE * 0.5
+      );
+      mask.addColorStop(0, "rgba(0,0,0,1)");
+      mask.addColorStop(0.55, "rgba(0,0,0,0.88)");
+      mask.addColorStop(1, "rgba(0,0,0,0)");
+      mctx.fillStyle = mask;
+      mctx.fillRect(0, 0, SPOT_TEX_SIZE, SPOT_TEX_SIZE);
+    }
+
+    /* Build mosaic + pre-cached strings & offscreen buffers */
+    function buildMosaic() {
+      const widthCache = new Map();
+      const measureCtx = document.createElement("canvas").getContext("2d");
+
+      function measureWord(text, font) {
+        const key = font + "|" + text;
+        let w = widthCache.get(key);
+        if (w !== undefined) return w;
+        measureCtx.font = font;
+        w = measureCtx.measureText(text).width;
+        widthCache.set(key, w);
+        return w;
+      }
+
+      words = [];
+      rowBuckets = [];
+      const ROW_H = 8.4;
+      bucketSize = ROW_H;
+      const FONT_SIZE = 7.6;
+
+      heroWords = [];
+      const specialZones = [];
+      for (const spec of CONFIG.specialWords) {
+        const ch = CONFIG.chapters.find((c) => c.id === spec.chapter);
+        const cx = (ch ? ch.x : spec.x) * WORLD_W;
+        const cy = (ch ? ch.y : spec.y) * WORLD_H;
+        const font = makeFont(spec.script || "latin", 600, spec.fontSize || 10.6);
+        const w = measureWord(spec.t, font);
+        const lum = clamp(sampleLum(cx, cy) + 0.15, 0.72, 1);
+        const hw = {
+          chapter: spec.chapter,
+          x: cx - w * 0.5,
+          y: cy - ROW_H * 0.58,
+          cx,
+          cy,
+          w,
+          h: ROW_H * 1.16,
+          font,
+          lang: spec.lang,
+          t: spec.t,
+          lum,
+          bloomCss: "rgba(255, 224, 186, 1)",
+          bwCss: spec.chapter === "word" ? "rgba(255, 245, 240, 0.98)" : "rgba(255, 242, 236, 0.92)",
+          bloom: [255, 224, 186],
+          isHero: true
+        };
+        heroWords.push(hw);
+        specialZones.push({
+          cx,
+          cy,
+          left: cx - w * 0.56,
+          right: cx + w * 0.56,
+          padY: ROW_H * 0.82
+        });
+      }
+
+      heroWord = heroWords.find((w) => w.chapter === "word") || heroWords[0];
+
+      function findSpecialOverlap(x0, x1, wy) {
+        for (let i = 0; i < specialZones.length; i++) {
+          const sp = specialZones[i];
+          if (Math.abs(wy - sp.cy) < sp.padY && x1 > sp.left && x0 < sp.right) {
+            return sp;
+          }
+        }
+        return null;
+      }
+
+      let cursorIdx = 0;
+      let y = 0;
+      let row = 0;
+
+      while (y < WORLD_H) {
+        const bucket = [];
+        rowBuckets.push(bucket);
+        const cy = y + ROW_H * 0.5;
+        let x = -18 + (row % 3) * 14;
+        cursorIdx = (row * 7) % PHRASES.length;
+
+        let guard = 0;
+        while (x < WORLD_W + 10) {
+          const hitPre = findSpecialOverlap(x, x + 36, cy);
+          if (hitPre) {
+            x = hitPre.right + 4;
+            continue;
+          }
+
+          const phrase = PHRASES[cursorIdx % PHRASES.length];
+          cursorIdx++;
+
+          const complex = phrase.script !== "latin" && phrase.script !== "cyr" && phrase.script !== "el" && phrase.script !== "ja" && phrase.script !== "ko" && phrase.script !== "zh";
+          const fSize = complex ? FONT_SIZE * 0.92 : FONT_SIZE * 1.02;
+          const weight = phrase.script === "latin" ? 600 : 500;
+          const font = makeFont(phrase.script, weight, fSize);
+          const w = measureWord(phrase.t, font);
+
+          const hitPost = findSpecialOverlap(x, x + w, cy);
+          if (hitPost) {
+            x = hitPost.right + 4;
+            continue;
+          }
+
+          const cx = x + w * 0.5;
+          const lum = sampleLum(cx, cy);
+          const rawCol = sampleColor(cx, cy);
+          const pal = BLOOM_PALETTE[(row * 3 + cursorIdx) % BLOOM_PALETTE.length];
+          const br = clamp(Math.round(rawCol[0] * 0.36 + pal[0] * 0.72), 45, 255);
+          const bg = clamp(Math.round(rawCol[1] * 0.30 + pal[1] * 0.66), 35, 245);
+          const bb = clamp(Math.round(rawCol[2] * 0.38 + pal[2] * 0.76), 55, 255);
+
+          const cBoost = clamp(lerp(0.55, 1.15, Math.pow(lum, 0.72)), 0.55, 1.15);
+          const cr = clamp(Math.round(br * cBoost), 80, 255);
+          const cg = clamp(Math.round(bg * cBoost), 62, 248);
+          const cb = clamp(Math.round(bb * cBoost), 90, 255);
+          const shade = Math.round(lerp(28, 248, Math.pow(lum, 0.92)));
+          const alpha = clamp(lerp(0.22, 0.98, lum), 0.22, 0.98);
+
+          const wordObj = {
+            x, y, cx, cy, w, h: ROW_H,
+            font,
+            lang: phrase.lang,
+            t: phrase.t,
+            lum,
+            bloom: [br, bg, bb],
+            bloomCss: `rgba(${cr},${cg},${cb},0.98)`,
+            bwCss: `rgba(${shade},${Math.max(0, shade - 2)},${Math.max(0, shade - 5)},${alpha.toFixed(2)})`,
+            isHero: false
+          };
+
+          words.push(wordObj);
+          bucket.push(wordObj);
+          x += w + 3.2;
+          if (++guard > 300) break;
+        }
+        y += ROW_H;
+        row++;
+      }
+
+      for (const hw of heroWords) {
+        const hb = clamp(Math.floor(hw.cy / bucketSize), 0, rowBuckets.length - 1);
+        rowBuckets[hb].push(hw);
+        words.push(hw);
+      }
+
+      particles = [];
+      for (let i = 0; i < 32; i++) {
+        const p = PHRASES[i % PHRASES.length];
+        particles.push({
+          x: Math.random() * WORLD_W,
+          y: Math.random() * WORLD_H,
+          vx: (Math.random() - 0.5) * 4.0,
+          vy: -2.0 - Math.random() * 4.0,
+          t: p.t,
+          font: makeFont(p.script, 400, 4.5 + Math.random() * 3.0),
+          alpha: 0.08 + Math.random() * 0.12,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      buildGlowSprites();
+      renderBackingBuffers();
+    }
+
+    function renderBackingBuffers() {
+      // High-res ~3450×1920 backing buffers so letters stay razor-sharp even on hover & chapter zoom
+      const maxPixels = 7000000;
+      BACKING_SCALE = 1.85;
+      if (WORLD_W * BACKING_SCALE * WORLD_H * BACKING_SCALE > maxPixels) {
+        BACKING_SCALE = Math.sqrt(maxPixels / (WORLD_W * WORLD_H));
+      }
+
+      const bw = Math.round(WORLD_W * BACKING_SCALE);
+      const bh = Math.round(WORLD_H * BACKING_SCALE);
+
+      bwCanvas = document.createElement("canvas");
+      bwCanvas.width = bw;
+      bwCanvas.height = bh;
+      const bctx = bwCanvas.getContext("2d", { alpha: false });
+      bctx.setTransform(BACKING_SCALE, 0, 0, BACKING_SCALE, 0, 0);
+      bctx.fillStyle = "#070606";
+      bctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      // Subtle pre-leveled monochrome tonal bed (fast, no slow canvas CSS filter!)
+      const bedCanvas = document.createElement("canvas");
+      bedCanvas.width = sampleW;
+      bedCanvas.height = sampleH;
+      const bedCtx = bedCanvas.getContext("2d");
+      const imgData = bedCtx.createImageData(sampleW, sampleH);
+      for (let i = 0; i < sampleW * sampleH; i++) {
+        const g = Math.round(lumMap[i] * 255);
+        const o = i * 4;
+        imgData.data[o] = g;
+        imgData.data[o + 1] = g;
+        imgData.data[o + 2] = g;
+        imgData.data[o + 3] = 28; // ~0.11 opacity tonal depth
+      }
+      bedCtx.putImageData(imgData, 0, 0);
+      bctx.drawImage(bedCanvas, 0, 0, WORLD_W, WORLD_H);
+
+      bctx.textBaseline = "middle";
+      bctx.textAlign = "left";
+
+      colorCanvas = document.createElement("canvas");
+      colorCanvas.width = bw;
+      colorCanvas.height = bh;
+      const cctx = colorCanvas.getContext("2d");
+      cctx.setTransform(BACKING_SCALE, 0, 0, BACKING_SCALE, 0, 0);
+      cctx.clearRect(0, 0, WORLD_W, WORLD_H);
+      cctx.textBaseline = "middle";
+      cctx.textAlign = "left";
+
+      for (const wd of words) {
+        bctx.font = wd.font;
+        cctx.font = wd.font;
+
+        if (wd.isHero) {
+          bctx.fillStyle = wd.bwCss;
+          bctx.fillText(wd.t, wd.x, wd.cy);
+          const hg = cctx.createLinearGradient(wd.x, wd.cy, wd.x + wd.w, wd.cy);
+          hg.addColorStop(0, "#ffe4ad");
+          hg.addColorStop(0.55, "#fff4e6");
+          hg.addColorStop(1, "#ff9ecc");
+          cctx.fillStyle = hg;
+          cctx.fillText(wd.t, wd.x, wd.cy);
+          continue;
+        }
+
+        // Fast 3-stop gradient per word keeps eyes/glasses crisp while staying quick to build
+        const l0 = sampleLum(wd.x, wd.cy);
+        const l1 = wd.lum;
+        const l2 = sampleLum(wd.x + wd.w, wd.cy);
+
+        const s0 = Math.round(lerp(24, 248, Math.pow(l0, 0.94)));
+        const s1 = Math.round(lerp(24, 248, Math.pow(l1, 0.94)));
+        const s2 = Math.round(lerp(24, 248, Math.pow(l2, 0.94)));
+
+        const gbw = bctx.createLinearGradient(wd.x, wd.cy, wd.x + wd.w, wd.cy);
+        gbw.addColorStop(0, `rgba(${s0},${s0},${s0},${clamp(lerp(0.18, 0.98, l0), 0.18, 0.98).toFixed(2)})`);
+        gbw.addColorStop(0.5, `rgba(${s1},${s1},${s1},${clamp(lerp(0.18, 0.98, l1), 0.18, 0.98).toFixed(2)})`);
+        gbw.addColorStop(1, `rgba(${s2},${s2},${s2},${clamp(lerp(0.18, 0.98, l2), 0.18, 0.98).toFixed(2)})`);
+        bctx.fillStyle = gbw;
+        bctx.fillText(wd.t, wd.x, wd.cy);
+
+        cctx.fillStyle = wd.bloomCss;
+        cctx.fillText(wd.t, wd.x, wd.cy);
+      }
+    }
+
+    /* Ultra-fast vector render ONLY for deep zoom (> 4.2x) — ZERO shadowBlur! */
+    function drawDeepVectorWords(minX, minY, maxX, maxY, glowAmt) {
+      const r0 = clamp(Math.floor(minY / bucketSize) - 1, 0, rowBuckets.length - 1);
+      const r1 = clamp(Math.floor(maxY / bucketSize) + 1, 0, rowBuckets.length - 1);
+      sctx.textBaseline = "middle";
+      sctx.textAlign = "left";
+
+      // Pass 1: crisp colored vector text
+      for (let r = r0; r <= r1; r++) {
+        const bucket = rowBuckets[r];
+        for (let i = 0; i < bucket.length; i++) {
+          const wd = bucket[i];
+          if (wd.x + wd.w < minX || wd.x > maxX) continue;
+          sctx.font = wd.font;
+          if (wd.isHero) {
+            const hg = sctx.createLinearGradient(wd.x, wd.cy, wd.x + wd.w, wd.cy);
+            hg.addColorStop(0, "#ffe4aa");
+            hg.addColorStop(0.54, "#fff6eb");
+            hg.addColorStop(1, "#ff97c9");
+            sctx.fillStyle = hg;
+          } else {
+            sctx.fillStyle = wd.bloomCss;
+          }
+          sctx.fillText(wd.t, wd.x, wd.cy);
+        }
+      }
+
+      // Pass 2: crisp exact-aligned shine boost (no offset ghosting!)
+      if (glowAmt > 0.05) {
+        sctx.save();
+        sctx.globalCompositeOperation = "lighter";
+        sctx.globalAlpha = glowAmt * 0.14;
+        for (let r = r0; r <= r1; r++) {
+          const bucket = rowBuckets[r];
+          for (let i = 0; i < bucket.length; i++) {
+            const wd = bucket[i];
+            if (wd.x + wd.w < minX || wd.x > maxX) continue;
+            sctx.font = wd.font;
+            sctx.fillStyle = wd.bloomCss;
+            sctx.fillText(wd.t, wd.x, wd.cy);
+          }
+        }
+        sctx.restore();
+      }
+    }
+
+    function findWordAt(wx, wy) {
+      const r = Math.floor(wy / bucketSize);
+      for (let rr = r - 1; rr <= r + 1; rr++) {
+        if (rr < 0 || rr >= rowBuckets.length) continue;
+        const bucket = rowBuckets[rr];
+        for (let i = 0; i < bucket.length; i++) {
+          const wd = bucket[i];
+          if (wx >= wd.x - 2 && wx <= wd.x + wd.w + 2 && wy >= wd.y - 1 && wy <= wd.y + wd.h + 1) {
+            return wd;
+          }
+        }
+      }
+      return null;
+    }
+
+    function launchCelebration() {
+      celebrateUntil = appTime + 5.0;
+      const cx = cam.x;
+      const cy = cam.y;
+      const latinFont = FAMILY.latin;
+      for (let i = 0; i < 55; i++) {
+        const p = PHRASES[i % PHRASES.length];
+        const pal = BLOOM_PALETTE[i % BLOOM_PALETTE.length];
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 35 + Math.random() * 190;
+        bursts.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 40,
+          t: p.t,
+          font: `500 ${(7 + Math.random() * 10).toFixed(0)}px ${latinFont}`,
+          rgb: `${pal[0]},${pal[1]},${pal[2]}`,
+          life: 1,
+          decay: 0.22 + Math.random() * 0.22
+        });
+      }
+    }
+
+    /* Resize & animation loop */
+    function resize() {
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      stage.width = Math.round(vw * dpr);
+      stage.height = Math.round(vh * dpr);
+      stage.style.width = vw + "px";
+      stage.style.height = vh + "px";
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = "high";
+      updateFitScale();
+    }
+
+    let lastFrame = performance.now();
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+      appTime = (now - startTime) / 1000;
+
+      if (mode !== "loading" && bwCanvas) {
+        update(dt);
+        draw();
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function startIntro() {
+      mode = "intro";
+      introStart = appTime;
+      displayedWords = 1;
+      userManualZoom = false;
+      captionStage = 1;
+      cam.x = cam.tx = heroWord.cx;
+      cam.y = cam.ty = heroWord.cy;
+      cam.zoom = cam.tzoom = 18;
+      spot.wx = spot.tx = heroWord.cx;
+      spot.wy = spot.ty = heroWord.cy;
+      spot.strength = 1;
+      spot.targetStrength = 1;
+      btnTour.classList.remove("active");
+      tourLabel.textContent = "Tour";
+      hintEl.classList.remove("show");
+      captionEl.textContent = CONFIG.introCaptions[0];
+      captionEl.classList.add("show");
+      setActiveChapterUI("word");
+      setPhase("zoom out · gathering");
+    }
+
+    function update(dt) {
+      if (mode === "intro") {
+        const elapsed = appTime - introStart;
+        const p = clamp(elapsed / INTRO_DURATION, 0, 1);
+
+        const zProgress = easeOutExpo(clamp((elapsed - 0.5) / 3.8, 0, 1));
+        cam.zoom = cam.tzoom = Math.pow(18, 1 - zProgress);
+        cam.x = cam.tx = WORLD_W * 0.5;
+        cam.y = cam.ty = WORLD_H * 0.5;
+
+        const wProg = easeOutCubic(clamp((elapsed - 0.35) / 3.5, 0, 1));
+        displayedWords = Math.max(1, Math.round(lerp(1, words.length, wProg)));
+
+        spot.strength = spot.targetStrength = 1 - easeInOutCubic(clamp((elapsed - 1.85) / 2.2, 0, 1));
+
+        if (elapsed < 3.6) {
+          captionEl.classList.toggle("show", elapsed > 0.2);
+        } else if (elapsed < 5.9 && captionStage === 1) {
+          captionStage = 2;
+          captionEl.classList.remove("show");
+          setTimeout(() => {
+            if (mode === "intro" && captionStage === 2) {
+              captionEl.textContent = CONFIG.introCaptions[1];
+              captionEl.classList.add("show");
+            }
+          }, 220);
+        } else if (elapsed >= 5.9 && captionStage !== 3) {
+          captionStage = 3;
+          captionEl.classList.remove("show");
+        }
+
+        setTimeline(p * 100);
+
+        if (elapsed >= INTRO_DURATION) {
+          mode = "free";
+          setActiveChapterUI("portrait");
+          setPhase("cursor · colour · shine");
+          hintEl.classList.add("show");
+          displayedWords = words.length;
+        }
+      } else if (mode === "tour") {
+        tourTimer += dt;
+        const step = TOUR_SEQUENCE[tourStep];
+        if (tourTimer >= step.dur) {
+          tourTimer = 0;
+          tourStep++;
+          if (tourStep >= TOUR_SEQUENCE.length) {
+            // Auto-stop cleanly after 1 complete cycle
+            mode = "free";
+            userManualZoom = false;
+            btnTour.classList.remove("active");
+            tourLabel.textContent = "Tour";
+            setActiveChapterUI("portrait");
+            setPhase("cursor · colour · shine");
+            setTimeline(100);
+          } else {
+            goToChapter(TOUR_SEQUENCE[tourStep].ch, false);
+          }
+        }
+        if (mode === "tour") {
+          setTimeline(((tourStep + tourTimer / TOUR_SEQUENCE[tourStep].dur) / TOUR_SEQUENCE.length) * 100);
+        }
+        displayedWords = words.length;
+      } else {
+        displayedWords = words.length;
+        const chIdx = CONFIG.chapters.findIndex((c) => c.id === activeChapter);
+        if (chIdx >= 0) setTimeline(((chIdx + 1) / CONFIG.chapters.length) * 100);
+      }
+
+      if (mode !== "intro") {
+        if (mode === "free" && !userManualZoom && !modalOpen) {
+          if (pointer.active && !pointer.inUi) {
+            const nx = clamp(pointer.sx / vw - 0.5, -0.5, 0.5);
+            const ny = clamp(pointer.sy / vh - 0.5, -0.5, 0.5);
+            cam.tzoom = CONFIG.hoverZoom;
+            cam.tx = WORLD_W * (0.5 + nx * 0.34);
+            cam.ty = WORLD_H * (0.5 + ny * 0.34);
+          } else {
+            cam.tzoom = 1.0;
+            cam.tx = WORLD_W * 0.5;
+            cam.ty = WORLD_H * 0.5;
+          }
+        }
+        const dampRate = mode === "tour" ? 2.2 : mode === "chapter" ? 2.6 : !userManualZoom ? 3.4 : 4.2;
+        const k = 1 - Math.exp(-dampRate * dt);
+        cam.x = lerp(cam.x, cam.tx, k);
+        cam.y = lerp(cam.y, cam.ty, k);
+        cam.zoom = Math.exp(lerp(Math.log(cam.zoom), Math.log(cam.tzoom), k));
+      }
+
+      if (mode === "free" || (mode === "chapter" && pointer.active && appTime - pointer.lastMove < 1.2)) {
+        const wp = screenToWorld(pointer.sx, pointer.sy);
+        pointer.wx = wp.x;
+        pointer.wy = wp.y;
+        const sk = 1 - Math.exp(-12 * dt);
+        spot.wx = lerp(spot.wx, wp.x, sk);
+        spot.wy = lerp(spot.wy, wp.y, sk);
+        spot.targetStrength = pointer.active && !pointer.inUi && !modalOpen ? 1 : 0;
+      } else if (mode === "tour" || mode === "chapter") {
+        const sk = 1 - Math.exp(-2.8 * dt);
+        spot.wx = lerp(spot.wx, spot.tx, sk);
+        spot.wy = lerp(spot.wy, spot.ty, sk);
+      }
+
+      if (appTime < celebrateUntil) spot.targetStrength = 1;
+      spot.strength = lerp(spot.strength, spot.targetStrength, 1 - Math.exp(-7 * dt));
+
+      for (const p of particles) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.y < -20) { p.y = WORLD_H + 20; p.x = Math.random() * WORLD_W; }
+        if (p.x < -60) p.x = WORLD_W + 60;
+        if (p.x > WORLD_W + 60) p.x = -60;
+      }
+
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const b = bursts[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        const drag = Math.pow(0.45, dt);
+        b.vx *= drag;
+        b.vy = b.vy * Math.pow(0.55, dt) + 28 * dt;
+        b.life -= b.decay * dt;
+        if (b.life <= 0) bursts.splice(i, 1);
+      }
+
+      // Dirty-checked HUD text updates (zero pointless DOM churn!)
+      const statsStr = `words ${displayedWords.toLocaleString()} · langs ${PHRASES.length}`;
+      if (statsStr !== lastStatsStr) { lastStatsStr = statsStr; hudStats.textContent = statsStr; }
+
+      const clockStr = formatClock(appTime);
+      if (clockStr !== lastClockStr) { lastClockStr = clockStr; hudTimer.textContent = clockStr; }
+
+      const zoomStr = `zoom ${cam.zoom.toFixed(1)}×`;
+      if (zoomStr !== lastZoomStr) { lastZoomStr = zoomStr; hudZoom.textContent = zoomStr; }
+
+      // GPU-only cursor ring & tooltip movement (zero layout reads in hot loop!)
+      const showCursor = pointer.active && !pointer.inUi && !modalOpen && mode !== "intro";
+      if (showCursor !== lastCursorVisible) {
+        lastCursorVisible = showCursor;
+        cursorRing.classList.toggle("visible", showCursor);
+      }
+      if (showCursor) {
+        cursorRing.style.transform = `translate3d(${pointer.sx.toFixed(1)}px, ${pointer.sy.toFixed(1)}px, 0)`;
+        const wd = findWordAt(pointer.wx, pointer.wy);
+        if (wd && wd !== hoveredWord) {
+          hoveredWord = wd;
+          ttLang.textContent = wd.lang;
+          ttPhrase.textContent = wd.t;
+          // Measure tooltip ONLY when the hovered word actually changes
+          tooltipW = tooltip.offsetWidth || 160;
+          tooltipH = tooltip.offsetHeight || 28;
+        }
+        const ttVis = !!wd;
+        if (ttVis !== lastTooltipVisible) {
+          lastTooltipVisible = ttVis;
+          tooltip.classList.toggle("visible", ttVis);
+        }
+        if (ttVis) {
+          const tx = pointer.sx > vw - tooltipW - 32 ? pointer.sx - tooltipW - 18 : pointer.sx + 20;
+          const ty = pointer.sy > vh - tooltipH - 28 ? pointer.sy - tooltipH - 14 : pointer.sy + 18;
+          tooltip.style.transform = `translate3d(${Math.max(10, tx).toFixed(0)}px, ${Math.max(10, ty).toFixed(0)}px, 0)`;
+        }
+      } else if (lastTooltipVisible) {
+        lastTooltipVisible = false;
+        tooltip.classList.remove("visible");
+      }
+    }
+
+    function draw() {
+      sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sctx.fillStyle = "#070606";
+      sctx.fillRect(0, 0, vw, vh);
+
+      const s = cachedFitScale * cam.zoom;
+      const halfW = (vw * 0.5) / s;
+      const halfH = (vh * 0.5) / s;
+      const minX = cam.x - halfW - 30;
+      const minY = cam.y - halfH - 20;
+      const maxX = cam.x + halfW + 30;
+      const maxY = cam.y + halfH + 20;
+
+      sctx.save();
+      sctx.translate(vw * 0.5, vh * 0.5);
+      sctx.scale(s, s);
+      sctx.translate(-cam.x, -cam.y);
+
+      if (cam.zoom <= 4.2) {
+        // 1) Crisp pre-rendered monochrome portrait (single GPU blit!)
+        sctx.drawImage(bwCanvas, 0, 0, WORLD_W, WORLD_H);
+
+        // 2) Full-portrait color bloom during intro pullout or celebration
+        if (mode === "intro" && spot.strength > 0.02) {
+          sctx.save();
+          sctx.globalAlpha = spot.strength * 0.96;
+          sctx.drawImage(colorCanvas, 0, 0, WORLD_W, WORLD_H);
+          sctx.restore();
+        } else if (appTime < celebrateUntil) {
+          sctx.save();
+          sctx.globalAlpha = clamp((celebrateUntil - appTime) / 1.5, 0, 1) * 0.72;
+          sctx.drawImage(colorCanvas, 0, 0, WORLD_W, WORLD_H);
+          sctx.restore();
+        }
+
+        // 3) GPU-fast feathered circular color spotlight + gentle breathing lens shine!
+        if (mode !== "intro" && spot.strength > 0.02) {
+          const r = clamp(185 / Math.pow(cam.zoom, 0.52), 78, 225);
+
+          // Pre-baked soft radial halo behind glowing colored words
+          sctx.save();
+          sctx.globalAlpha = spot.strength;
+          sctx.drawImage(haloCanvas, spot.wx - r * 1.15, spot.wy - r * 1.15, r * 2.3, r * 2.3);
+          sctx.restore();
+
+          // Pixel-locked 1:1 feathered spotlight cutout (integer-snapped -> razor sharp!)
+          const rawSx = (spot.wx - r) * BACKING_SCALE;
+          const rawSy = (spot.wy - r) * BACKING_SCALE;
+          const rawSw = r * 2 * BACKING_SCALE;
+          const cw = colorCanvas.width;
+          const ch = colorCanvas.height;
+          const sx = Math.max(0, Math.floor(rawSx));
+          const sy = Math.max(0, Math.floor(rawSy));
+          const ex = Math.min(cw, Math.ceil(rawSx + rawSw));
+          const ey = Math.min(ch, Math.ceil(rawSy + rawSw));
+
+          if (ex > sx && ey > sy) {
+            const sw = ex - sx;
+            const sh = ey - sy;
+            const maskX = ((sx - rawSx) / rawSw) * SPOT_TEX_SIZE;
+            const maskY = ((sy - rawSy) / rawSw) * SPOT_TEX_SIZE;
+            const maskW = (sw / rawSw) * SPOT_TEX_SIZE;
+            const maskH = (sh / rawSw) * SPOT_TEX_SIZE;
+
+            const texW = Math.min(SPOT_TEX_SIZE, sw);
+            const texH = Math.min(SPOT_TEX_SIZE, sh);
+
+            spotCtx.globalCompositeOperation = "source-over";
+            spotCtx.clearRect(0, 0, texW, texH);
+            spotCtx.drawImage(colorCanvas, sx, sy, sw, sh, 0, 0, texW, texH);
+            spotCtx.globalCompositeOperation = "destination-in";
+            spotCtx.drawImage(spotMaskCanvas, maskX, maskY, maskW, maskH, 0, 0, texW, texH);
+
+            // Draw back at EXACT matching world coordinates -> zero ghosting / double image!
+            const wx0 = sx / BACKING_SCALE;
+            const wy0 = sy / BACKING_SCALE;
+            const ww = sw / BACKING_SCALE;
+            const wh = sh / BACKING_SCALE;
+
+            sctx.save();
+            sctx.globalAlpha = spot.strength;
+            sctx.drawImage(spotCanvas, 0, 0, texW, texH, wx0, wy0, ww, wh);
+            sctx.globalCompositeOperation = "lighter";
+            sctx.globalAlpha = spot.strength * 0.14;
+            sctx.drawImage(spotCanvas, 0, 0, texW, texH, wx0, wy0, ww, wh);
+            sctx.restore();
+          }
+        }
+
+        // Subtle shimmer sprite on each special tour-stop phrase
+        if (mode !== "intro" && heroWords.length) {
+          sctx.save();
+          const pulse = 0.42 + 0.32 * Math.sin(appTime * 2.1);
+          for (let i = 0; i < heroWords.length; i++) {
+            const hw = heroWords[i];
+            const gw = Math.max(82, hw.w * 1.2);
+            const gh = 56;
+            sctx.globalAlpha = pulse;
+            sctx.drawImage(heroGlowCanvas, hw.cx - gw * 0.5, hw.cy - gh * 0.5, gw, gh);
+          }
+          sctx.restore();
+        }
+      } else {
+        // Deep zoom: crystal-clear vector words, ZERO shadowBlur!
+        const bgR = Math.max(halfW, halfH) * 1.15;
+        sctx.drawImage(haloCanvas, cam.x - bgR, cam.y - bgR, bgR * 2, bgR * 2);
+        drawDeepVectorWords(minX, minY, maxX, maxY, Math.max(spot.strength, mode === "intro" ? 1 : 0.85));
+      }
+
+      // Floating atmospheric micro-words
+      if (cam.zoom < 4) {
+        sctx.textBaseline = "middle";
+        sctx.textAlign = "left";
+        for (const p of particles) {
+          if (p.x < minX - 40 || p.x > maxX + 40 || p.y < minY - 20 || p.y > maxY + 20) continue;
+          const twinkle = 0.65 + 0.35 * Math.sin(appTime * 1.4 + p.phase);
+          sctx.font = p.font;
+          sctx.fillStyle = `rgba(255, 228, 236, ${(p.alpha * twinkle).toFixed(3)})`;
+          sctx.fillText(p.t, p.x, p.y);
+        }
+      }
+
+      // Celebration burst (zero shadowBlur!)
+      if (bursts.length) {
+        sctx.textBaseline = "middle";
+        sctx.textAlign = "center";
+        for (const b of bursts) {
+          sctx.font = b.font;
+          sctx.fillStyle = `rgba(${b.rgb}, ${(b.life * 0.95).toFixed(2)})`;
+          sctx.fillText(b.t, b.x, b.y);
+        }
+      }
+
+      sctx.restore();
+    }
+
+    /* Pointer / wheel / touch */
+    stage.addEventListener("pointermove", (e) => {
+      pointer.sx = e.clientX;
+      pointer.sy = e.clientY;
+      pointer.active = true;
+      pointer.lastMove = appTime;
+
+      if (mode === "intro" && appTime - introStart > 1.2) return;
+      if (pointer.down && cam.zoom > 1.08 && userManualZoom) {
+        const s = cachedFitScale * cam.zoom;
+        cam.tx = clamp(cam.tx - e.movementX / s, WORLD_W * 0.05, WORLD_W * 0.95);
+        cam.ty = clamp(cam.ty - e.movementY / s, WORLD_H * 0.05, WORLD_H * 0.95);
+      }
+    });
+
+    stage.addEventListener("pointerdown", (e) => {
+      pointer.sx = e.clientX;
+      pointer.sy = e.clientY;
+      pointer.active = true;
+      pointer.down = true;
+      pointer.lastMove = appTime;
+      if (mode === "intro") {
+        captionEl.classList.remove("show");
+        mode = "free";
+        cam.tx = WORLD_W * 0.5;
+        cam.ty = WORLD_H * 0.5;
+        cam.tzoom = 1.0;
+        setActiveChapterUI("portrait");
+        setPhase("cursor · colour · shine");
+        hintEl.classList.add("show");
+        return;
+      }
+      if (mode === "tour") {
+        mode = "free";
+        btnTour.classList.remove("active");
+        tourLabel.textContent = "Tour";
+      }
+    });
+
+    window.addEventListener("pointerup", () => { pointer.down = false; });
+
+    stage.addEventListener("pointerleave", () => {
+      pointer.active = false;
+      if (lastTooltipVisible) { lastTooltipVisible = false; tooltip.classList.remove("visible"); }
+      if (lastCursorVisible) { lastCursorVisible = false; cursorRing.classList.remove("visible"); }
+    });
+
+    stage.addEventListener("dblclick", (e) => {
+      if (modalOpen) return;
+      const wp = screenToWorld(e.clientX, e.clientY);
+      if (cam.tzoom < 1.8) {
+        cam.tx = clamp(wp.x, WORLD_W * 0.08, WORLD_W * 0.92);
+        cam.ty = clamp(wp.y, WORLD_H * 0.08, WORLD_H * 0.92);
+        cam.tzoom = 3.1;
+        userManualZoom = true;
+        mode = "free";
+        setPhase("zoom · explore");
+      } else {
+        goToChapter("portrait");
+      }
+    });
+
+    stage.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      if (modalOpen) return;
+      if (mode === "intro" || mode === "tour") {
+        captionEl.classList.remove("show");
+        mode = "free";
+        btnTour.classList.remove("active");
+        tourLabel.textContent = "Tour";
+      }
+      const before = screenToWorld(e.clientX, e.clientY);
+      const factor = Math.exp(-e.deltaY * 0.0014);
+      const nextZ = clamp(cam.tzoom * factor, 1.0, 26.0);
+      cam.tzoom = nextZ;
+      if (nextZ <= 1.03) {
+        userManualZoom = false;
+        cam.tx = WORLD_W * 0.5;
+        cam.ty = WORLD_H * 0.5;
+        setActiveChapterUI("portrait");
+        setPhase("cursor · colour · shine");
+      } else {
+        userManualZoom = true;
+        const ratio = clamp(1 - factor, -0.35, 0.35);
+        cam.tx = clamp(cam.tx + (before.x - cam.tx) * ratio, WORLD_W * 0.05, WORLD_W * 0.95);
+        cam.ty = clamp(cam.ty + (before.y - cam.ty) * ratio, WORLD_H * 0.05, WORLD_H * 0.95);
+        setPhase("cursor · colour · shine");
+      }
+    }, { passive: false });
+
+    for (const el of document.querySelectorAll(".hud-tr, .hud-bottom")) {
+      el.addEventListener("pointerenter", () => {
+        pointer.inUi = true;
+        stage.classList.add("ui-hover");
+        if (lastTooltipVisible) { lastTooltipVisible = false; tooltip.classList.remove("visible"); }
+        if (lastCursorVisible) { lastCursorVisible = false; cursorRing.classList.remove("visible"); }
+      });
+      el.addEventListener("pointerleave", () => {
+        pointer.inUi = false;
+        stage.classList.remove("ui-hover");
+      });
+    }
+
+    /* Love note modal */
+    function openNote() {
+      modalOpen = true;
+      noteDot.classList.add("hidden");
+      stage.classList.add("modal-open");
+      modalBackdrop.classList.add("open");
+      if (lastTooltipVisible) { lastTooltipVisible = false; tooltip.classList.remove("visible"); }
+      if (lastCursorVisible) { lastCursorVisible = false; cursorRing.classList.remove("visible"); }
+    }
+
+    function closeNote() {
+      modalOpen = false;
+      stage.classList.remove("modal-open");
+      modalBackdrop.classList.remove("open");
+    }
+
+    btnNote.addEventListener("click", (e) => { e.stopPropagation(); openNote(); });
+    cardClose.addEventListener("click", closeNote);
+    modalBackdrop.addEventListener("click", (e) => { if (e.target === modalBackdrop) closeNote(); });
+
+    function dodgeNoButton() {
+      btnNo.textContent = CONFIG.noDodgeLabels[dodgeCount % CONFIG.noDodgeLabels.length];
+      dodgeCount++;
+      const dx = (Math.random() - 0.5) * 150;
+      const dy = (Math.random() - 0.5) * 58;
+      const scale = Math.max(0.76, 1 - dodgeCount * 0.045);
+      btnNo.style.transform = `translate(${dx.toFixed(0)}px, ${dy.toFixed(0)}px) scale(${scale.toFixed(2)})`;
+      btnYes.style.transform = `scale(${Math.min(1.22, 1 + dodgeCount * 0.04).toFixed(2)})`;
+    }
+
+    btnNo.addEventListener("pointerenter", dodgeNoButton);
+    btnNo.addEventListener("click", (e) => { e.preventDefault(); dodgeNoButton(); });
+
+    btnYes.addEventListener("click", () => {
+      questionBlock.style.display = "none";
+      yesCelebration.classList.add("show");
+      launchCelebration();
+    });
+
+    btnBackPortrait.addEventListener("click", () => {
+      closeNote();
+      goToChapter("portrait");
+      launchCelebration();
+    });
+
+    btnReplay.addEventListener("click", (e) => { e.stopPropagation(); startIntro(); });
+    footerReplay.addEventListener("click", () => { closeNote(); startIntro(); });
+
+    function toggleTour() {
+      if (mode === "tour") {
+        mode = "free";
+        btnTour.classList.remove("active");
+        tourLabel.textContent = "Tour";
+        setPhase("cursor · colour · shine");
+      } else {
+        mode = "tour";
+        tourStep = 0;
+        tourTimer = 0;
+        btnTour.classList.add("active");
+        tourLabel.textContent = "Stop";
+        goToChapter(TOUR_SEQUENCE[0].ch, false);
+      }
+    }
+
+    btnTour.addEventListener("click", (e) => { e.stopPropagation(); toggleTour(); });
+    footerTour.addEventListener("click", () => { closeNote(); mode = "free"; toggleTour(); });
+
+    /* Ambient music (song.mp3 starting at CONFIG.musicStartTime + Web Audio fallback) */
+    let musicOn = false;
+    let mp3Audio = null;
+    let mp3Failed = false;
+    let mp3Initialized = false;
+    let mp3BlobUrl = null;
+    let audioCtx = null;
+    let synthTimer = 0;
+    let masterGain = null;
+    let chordIdx = 0;
+
+    function seekToMusicStart(a) {
+      const target = Math.max(0, CONFIG.musicStartTime || 0);
+      if (mp3Initialized || target <= 0) {
+        a.muted = false;
+        return;
+      }
+      if (a.readyState >= 1) {
+        if (!a.duration || target < a.duration) {
+          const unmute = () => { a.muted = false; };
+          a.addEventListener("seeked", unmute, { once: true });
+          try { a.currentTime = target; } catch { a.muted = false; }
+          setTimeout(unmute, 350);
+        } else {
+          a.muted = false;
+        }
+        mp3Initialized = true;
+      }
+    }
+
+    function attachSongListeners(a) {
+      a.preload = "auto";
+      a.volume = 0.5;
+      a.addEventListener("loadedmetadata", () => {
+        seekToMusicStart(a);
+      });
+      a.addEventListener("ended", () => {
+        a.currentTime = CONFIG.musicStartTime || 0;
+        if (musicOn) a.play().catch(() => {});
+      });
+      a.addEventListener("error", (err) => {
+        console.warn("Song load error:", err);
+        mp3Failed = true;
+        mp3Audio = null;
+      });
+    }
+
+    function initSongAudio() {
+      if (mp3Failed || !CONFIG.musicSrc) return null;
+      if (mp3Audio) return mp3Audio;
+      const a = new Audio(mp3BlobUrl || CONFIG.musicSrc);
+      attachSongListeners(a);
+      mp3Audio = a;
+      // On http(s), also load as a Blob URL so seeking to 13s works even on servers without Range requests
+      if (!mp3BlobUrl && /^https?:/.test(location.protocol)) {
+        fetch(CONFIG.musicSrc)
+          .then((r) => (r.ok ? r.blob() : null))
+          .then((blob) => {
+            if (!blob || !mp3Audio) return;
+            const audioBlob = blob.type && blob.type.startsWith("audio/") ? blob : new Blob([blob], { type: "audio/mpeg" });
+            mp3BlobUrl = URL.createObjectURL(audioBlob);
+            if (mp3Audio.paused && !musicOn) {
+              mp3Initialized = false;
+              mp3Audio.src = mp3BlobUrl;
+              mp3Audio.load();
+            }
+          })
+          .catch(() => {});
+      }
+      return a;
+    }
+
+    const CHORDS = [
+      [174.61, 220.0, 261.63, 329.63],
+      [164.81, 196.0, 246.94, 293.66],
+      [146.83, 174.61, 220.0, 261.63],
+      [130.81, 164.81, 196.0, 246.94]
+    ];
+
+    function playAmbientChord() {
+      if (!audioCtx || !musicOn) return;
+      const notes = CHORDS[chordIdx % CHORDS.length];
+      chordIdx++;
+      const now = audioCtx.currentTime;
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        osc.type = idx === 0 ? "sine" : "triangle";
+        osc.frequency.setValueAtTime(freq * (idx === 3 ? 2 : 1), now);
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(900, now);
+        filter.frequency.exponentialRampToValueAtTime(420, now + 4.4);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.036 / (idx * 0.35 + 1), now + 0.55 + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 4.8);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now + idx * 0.08);
+        osc.stop(now + 5.0);
+      });
+    }
+
+    function startSynth() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.8;
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      playAmbientChord();
+      clearInterval(synthTimer);
+      synthTimer = setInterval(playAmbientChord, 3800);
+    }
+
+    function stopSynth() {
+      clearInterval(synthTimer);
+      synthTimer = 0;
+    }
+
+    function setMusicUI(on) {
+      musicOn = on;
+      btnMusic.classList.toggle("active", on);
+      iconMusicOn.style.display = on ? "block" : "none";
+      iconMusicOff.style.display = on ? "none" : "block";
+      musicLabel.textContent = on ? "Playing" : "Sound";
+    }
+
+    let userMutedMusic = false;
+    let autoplayUnlockBound = false;
+
+    function removeAutoplayUnlock() {
+      if (!autoplayUnlockBound) return;
+      autoplayUnlockBound = false;
+      window.removeEventListener("pointerdown", handleAutoplayUnlock, true);
+      window.removeEventListener("click", handleAutoplayUnlock, true);
+      window.removeEventListener("keydown", handleAutoplayUnlock, true);
+    }
+
+    function handleAutoplayUnlock(e) {
+      if (userMutedMusic || musicOn) {
+        removeAutoplayUnlock();
+        return;
+      }
+      if (e && e.target && btnMusic.contains(e.target)) return;
+      removeAutoplayUnlock();
+      startMusic(true);
+    }
+
+    function bindAutoplayUnlock() {
+      if (autoplayUnlockBound || userMutedMusic || musicOn) return;
+      autoplayUnlockBound = true;
+      window.addEventListener("pointerdown", handleAutoplayUnlock, true);
+      window.addEventListener("click", handleAutoplayUnlock, true);
+      window.addEventListener("keydown", handleAutoplayUnlock, true);
+    }
+
+    async function startMusic(fromAutoplay = false) {
+      if (!mp3Failed && CONFIG.musicSrc) {
+        try {
+          const audio = initSongAudio();
+          if (audio) {
+            const target = Math.max(0, CONFIG.musicStartTime || 0);
+            if (!mp3Initialized && target > 0) {
+              if (audio.readyState >= 1) {
+                seekToMusicStart(audio);
+              } else {
+                audio.muted = true;
+              }
+            }
+            await audio.play();
+            seekToMusicStart(audio);
+            setMusicUI(true);
+            removeAutoplayUnlock();
+            return true;
+          }
+        } catch (err) {
+          if (mp3Audio && mp3Audio.paused) mp3Audio.muted = false;
+          if (fromAutoplay && err && err.name === "NotAllowedError") {
+            setMusicUI(false);
+            bindAutoplayUnlock();
+            return false;
+          }
+          console.warn("Song play error:", err);
+        }
+      }
+      if (fromAutoplay) {
+        setMusicUI(false);
+        bindAutoplayUnlock();
+        return false;
+      }
+      setMusicUI(true);
+      startSynth();
+      return true;
+    }
+
+    btnMusic.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (musicOn) {
+        userMutedMusic = true;
+        removeAutoplayUnlock();
+        if (mp3Audio) mp3Audio.pause();
+        stopSynth();
+        setMusicUI(false);
+        return;
+      }
+      userMutedMusic = false;
+      removeAutoplayUnlock();
+      await startMusic(false);
+    });
+
+    const btnOpen = document.getElementById("btn-open");
+    let experienceReady = false;
+    let experienceOpened = false;
+
+    function openExperience() {
+      if (!experienceReady || experienceOpened) return;
+      experienceOpened = true;
+      userMutedMusic = false;
+      removeAutoplayUnlock();
+      startMusic(false);
+      loader.classList.add("gone");
+      startIntro();
+    }
+
+    loader.addEventListener("click", openExperience);
+    btnOpen.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openExperience();
+    });
+
+    // Preload song metadata silently so tapping to open jumps straight to 00:13
+    initSongAudio();
+
+    window.addEventListener("keydown", (e) => {
+      if (!experienceOpened) {
+        if (experienceReady && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          openExperience();
+        }
+        return;
+      }
+      if (e.key === "Escape" && modalOpen) closeNote();
+      if (e.key.toLowerCase() === "r" && !modalOpen) startIntro();
+      if (e.key.toLowerCase() === "n" && !modalOpen) openNote();
+    });
+
+    /* Boot */
+    window.addEventListener("resize", resize);
+    resize();
+    buildChapters();
+
+    startTime = performance.now();
+    requestAnimationFrame(tick);
+
+    srcImg = new Image();
+    srcImg.decoding = "async";
+    srcImg.onload = () => {
+      analyzeImage(srcImg);
+      buildMosaic();
+      experienceReady = true;
+      loader.classList.add("ready");
+    };
+    srcImg.onerror = () => {
+      loader.querySelector(".loader-text").textContent = "Could not load " + CONFIG.imageSrc;
+    };
+    srcImg.src = CONFIG.imageSrc;
+  </script>
+</body>
+</html>
